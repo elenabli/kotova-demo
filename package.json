@@ -1,0 +1,12 @@
+{
+  "name": "siivousvuorot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minidemo: peruutuksesta vapautuneen siivousajan täyttäminen",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- ARTIFACT-START -->
+<title>Siivoojien vuorokalenteri</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: calendar card (day or week view) on top, full-width booking details below. */
+:root {
+  --bg: #ffffff;
+  --cell: #f6f8fa;
+  --surface: #ffffff;
+  --ink: #18212b;
+  --muted: #667382;
+  --line: #e1e6eb;
+  --accent: #2b7a6c;
+  --accent-ink: #ffffff;
+  --accent-soft: #e4f1ee;
+  --red: #b42318;
+  --red-soft: #fdf0ee;
+  --green: #2e7d4f;
+  --green-soft: #e6f3ea;
+  --shadow: 0 1px 2px rgb(24 33 43 / 5%);
+  --font: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12171c; --cell: #1a2128; --surface: #1f272f; --ink: #e5ebf0; --muted: #98a6b3; --line: #2d3841;
+    --accent: #5cb8a6; --accent-ink: #0b1c19; --accent-soft: #183530;
+    --red: #f0897b; --red-soft: #3a2220; --green: #6fc993; --green-soft: #183224;
+    --shadow: none; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12171c; --cell: #1a2128; --surface: #1f272f; --ink: #e5ebf0; --muted: #98a6b3; --line: #2d3841;
+  --accent: #5cb8a6; --accent-ink: #0b1c19; --accent-soft: #183530;
+  --red: #f0897b; --red-soft: #3a2220; --green: #6fc993; --green-soft: #183224;
+  --shadow: none; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); font: 15px/1.45 var(--font);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+}
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 18px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3 { margin: 0; text-wrap: balance; line-height: 1.2; }
+p { margin: 0; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+
+/* Header + steps */
+header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; }
+.brand h1 { font-size: 22px; font-weight: 700; }
+.brand p { color: var(--muted); }
+.head-right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.metric { font-size: 14px; color: var(--muted); }
+.metric b { color: var(--ink); font-weight: 600; }
+.btn-link { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; font-size: 14px; }
+.btn-link:hover { text-decoration: underline; }
+.steps { display: grid; gap: 10px; padding: 12px 16px; background: var(--cell); border-radius: 12px; }
+.steps ol { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; padding: 0; list-style: none; }
+.step { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+.step .n { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; font-size: 12px; font-weight: 700; flex: none; background: var(--surface); }
+.step.current { color: var(--ink); font-weight: 600; }
+.step.current .n { border-color: var(--accent); color: var(--accent); }
+.step.done .n { background: var(--green); border-color: var(--green); color: var(--surface); }
+.also { font-size: 13px; color: var(--muted); display: flex; gap: 4px 14px; flex-wrap: wrap; align-items: center; padding-top: 10px; border-top: 1px solid var(--line); }
+.also .btn-link { font-size: 13px; }
+.also .btn-link.tried { color: var(--muted); font-weight: 500; }
+
+/* Toolbar */
+.toolbar { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--cell); }
+.seg button { border: 0; background: none; padding: 8px 18px; border-radius: 9px; font-size: 15px; color: var(--muted); }
+.seg button.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.pills { display: inline-flex; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
+.pills button { border: 0; background: none; padding: 7px 14px; border-radius: 9px; font-size: 15px; color: var(--muted); position: relative; }
+.pills button:hover { color: var(--ink); }
+.pills button.on { background: var(--accent); color: var(--accent-ink); }
+.pills .dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
+.legend { margin-left: auto; display: flex; gap: 18px; font-size: 14px; flex-wrap: wrap; }
+.lg-sched { color: var(--muted); } .lg-free { color: var(--red); } .lg-offer { color: var(--accent); } .lg-filled { color: var(--green); }
+
+/* Calendar shared */
+.cal-scroll { overflow-x: auto; }
+.colhead { font-size: 15px; color: var(--muted); font-weight: 600; }
+.who { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding-right: 12px; min-width: 0; }
+.who b { font-size: 17px; font-weight: 600; }
+.who span { color: var(--muted); font-size: 14px; }
+.who em { font-style: normal; font-size: 12px; color: var(--red); }
+.bk {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px;
+  text-align: left; display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow: hidden;
+}
+.bk:hover { border-color: var(--muted); }
+.bk-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bk-top b { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.bk-top svg { flex: none; color: var(--muted); }
+.bk-sub { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-sub .mono { font-size: 13px; }
+.bk.sel { border: 2px solid var(--accent); padding: 7px 9px; }
+.bk.free { background: var(--red-soft); border: 1.5px dashed var(--red); }
+.bk.free b { color: var(--red); }
+.bk.offer { background: var(--accent-soft); border: 1.5px dashed var(--accent); }
+.bk.offer b { color: var(--accent); }
+.bk.filled { border-color: var(--green); background: var(--green-soft); }
+.bk.other { background: var(--cell); border-style: dashed; }
+.bk.sel.free, .bk.sel.offer { border-style: solid; }
+.bk.hint { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 5px var(--accent); } }
+@media (prefers-reduced-motion: reduce) { .bk.hint { animation: none; box-shadow: 0 0 0 3px var(--accent); } }
+
+/* Day view */
+.day-grid { min-width: 960px; }
+.day-row { display: grid; grid-template-columns: 230px 1fr; padding-block: 12px; border-bottom: 1px solid var(--line); }
+.day-row.head { padding-block: 16px; }
+.hours { position: relative; height: 22px; }
+/* Tuntiluku alkaa omalta pystyviivaltaan, joten välit ovat tasaiset. */
+.hours span { position: absolute; padding-left: 6px; font-family: var(--mono); font-size: 14px; color: var(--muted); }
+.track { position: relative; height: 96px; background: var(--cell); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.track .vl { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); }
+.track .bk { position: absolute; top: 12px; bottom: 12px; }
+
+/* Week view */
+.week-grid { min-width: 940px; }
+.week-row { display: grid; grid-template-columns: 200px repeat(5, minmax(0, 1fr)); gap: 12px; padding-block: 14px; border-bottom: 1px solid var(--line); }
+.week-row.head { padding-block: 16px; align-items: center; }
+.week-row .who { justify-content: flex-start; padding-top: 6px; }
+.dayhead { background: none; border: 0; padding: 0; text-align: left; font-size: 15px; font-weight: 600; color: var(--muted); }
+.dayhead:hover { color: var(--accent); }
+.dayhead em { font-style: normal; font-size: 12px; color: var(--red); display: block; font-weight: 600; }
+.cell { background: var(--cell); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 120px; min-width: 0; }
+.cell .empty { color: var(--muted); font-size: 14px; padding: 2px 4px; }
+
+/* Details */
+.details-head { display: grid; gap: 4px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.details-head h2 { font-size: 24px; font-weight: 700; }
+.box { background: var(--cell); border: 1px solid var(--line); border-radius: 14px; padding: 22px 26px; display: grid; gap: 18px; }
+.box-top { display: flex; flex-wrap: wrap; gap: 12px 20px; justify-content: space-between; align-items: flex-start; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.box-top h3 { font-size: 22px; font-weight: 600; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.status { font-size: 15px; font-weight: 600; }
+.st-sched { color: var(--green); } .st-free { color: var(--red); } .st-offer { color: var(--accent); } .st-filled { color: var(--green); } .st-other { color: var(--muted); }
+.box-top .when { font-family: var(--mono); font-size: 15px; color: var(--muted); margin-top: 6px; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn { border-radius: 10px; padding: 10px 18px; font-weight: 600; font-size: 15px; border: 1px solid var(--line); background: var(--surface); }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.danger { color: var(--red); border-color: var(--red); background: var(--surface); }
+.btn.danger:hover { background: var(--red-soft); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.info { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 40px; margin: 0; }
+@media (max-width: 680px) { .info { grid-template-columns: minmax(0, 1fr); } .box { padding: 18px; } }
+.info > div { display: grid; grid-template-columns: 26px 1fr; gap: 2px 12px; align-items: start; }
+.info svg { grid-row: span 2; color: var(--muted); margin-top: 2px; }
+.info dt { color: var(--muted); font-size: 15px; }
+.info dd { margin: 0; font-size: 16px; }
+.info .wide { grid-column: 1 / -1; }
+.foot { font-size: 13px; color: var(--muted); }
+.sugs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+/* Kortit venyvät rivin korkeuteen; nappi pysyy aina kortin alareunassa. */
+.sug { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.sug .why { margin-bottom: 6px; }
+.sug .btn { margin-top: auto; align-self: flex-start; }
+.sug.best { border: 2px solid var(--accent); padding: 13px; }
+.sug .lbl { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.sug.best .lbl { color: var(--accent); }
+.sug h4 { margin: 0; font-size: 16px; }
+.why { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.why li { font-size: 12px; background: var(--cell); border-radius: 999px; padding: 2px 8px; color: var(--muted); }
+.why li.own { color: var(--accent); background: var(--accent-soft); }
+.notice { background: var(--red-soft); border-radius: 10px; padding: 10px 14px; }
+.options { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+.option { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.option p { margin-bottom: 6px; }
+.option .btn { margin-top: auto; align-self: flex-start; }
+details { font-size: 14px; }
+details summary { cursor: pointer; color: var(--muted); }
+details ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; color: var(--muted); }
+details ul b { color: var(--ink); font-weight: 600; }
+.sms { background: var(--surface); border: 1px solid var(--line); border-radius: 14px 14px 14px 4px; padding: 12px 14px; max-width: 520px; }
+.sms-to { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.demo-box { border: 1px dashed var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 10px; background: var(--surface); }
+.success { background: var(--green-soft); border-radius: 10px; padding: 12px 14px; display: grid; gap: 4px; }
+.success b { color: var(--green); }
+.slot-days { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.slot-days li { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: start; }
+.slot-date { font-weight: 600; padding-top: 8px; }
+.slots { display: flex; flex-wrap: wrap; gap: 8px; }
+.slot { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 8px 12px; font-family: var(--mono); font-size: 14px; display: flex; flex-direction: column; align-items: flex-start; }
+.slot em { font-style: normal; font-family: var(--font); font-size: 12px; color: var(--red); }
+.slot:hover { border-color: var(--muted); }
+.slot.picked { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.slot.picked em { color: var(--accent-ink); }
+
+.toast {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px;
+  max-width: min(560px, calc(100vw - 32px)); z-index: 20;
+}
+.toast.err { background: var(--red); color: #fff; }
+footer { font-size: 12px; color: var(--muted); text-align: center; }
+</style>
+<!-- ARTIFACT-HEAD-END -->
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>Siivoojien vuorokalenteri</h1>
+      <p>Peruutukset ja siirrot hoituvat fiksusti · viikko 50 · 7.–11.12.2026</p>
+    </div>
+    <div class="head-right">
+      <p class="metric" id="metric"></p>
+      <button class="btn-link" data-action="reset">Aloita alusta</button>
+    </div>
+  </header>
+  <div class="steps" id="steps"></div>
+  <section aria-label="Kalenteri">
+    <div class="toolbar" id="toolbar"></div>
+    <div class="cal-scroll"><div id="calendar"></div></div>
+  </section>
+  <section id="panel" aria-live="polite" style="display:grid;gap:16px"></section>
+  <footer>Kuvitteellinen demo Kotovan ennakkotehtävää varten. Nimet, osoitteet, puhelinnumerot ja hinnat on keksitty, eikä viestejä lähetetä.</footer>
+</div>
+<div id="toast" role="status" hidden></div>
+
+<script src="scheduler.js"></script>
+<script>
+(function () {
+  'use strict';
+  const S = window.Scheduler;
+  const { fmtDur: dur, DISTRICTS } = S;
+  const HINT_VISIT = 'a2';
+  const DAY_NAMES = { ma: 'Maanantai', ti: 'Tiistai', ke: 'Keskiviikko', to: 'Torstai', pe: 'Perjantai' };
+
+  let state, sel, day, view, move, offered, replied, userCancelled, toastTimer;
+  function reset() {
+    state = S.createState();
+    sel = null; move = null; day = S.DAY; view = 'day';
+    offered = false; replied = false; userCancelled = false;
+  }
+
+  const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dName = (id) => DISTRICTS[id].name;
+  const cleaner = (id) => state.cleaners.find((c) => c.id === id);
+  const t = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}.${String(m % 60).padStart(2, '0')}`;
+  const range = (a, b) => `${t(a)}–${t(b)}`;
+  const pct = (m) => ((m - S.DAY_START) / (S.DAY_END - S.DAY_START)) * 100;
+  const longDay = (d) => DAY_NAMES[S.fmtDate(d).slice(0, 2)];
+  const longDate = (d) => `${longDay(d)} ${S.fmtDate(d).slice(3)}`;
+  const verb = (g) => (g.reason === 'moved' ? 'siirsi käynnin' : 'perui');
+  const openGaps = (d) => state.gaps.filter((g) => g.date === d && g.status === 'open');
+
+  const ICON = {
+    key: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="15.5" cy="8.5" r="4.5"/><path d="M12.3 11.7 4 20M7 17l2 2M5.5 18.5l2 2"/></svg>',
+    pin: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+    user: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
+    keyL: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="15.5" cy="8.5" r="4.5"/><path d="M12.3 11.7 4 20M7 17l2 2M5.5 18.5l2 2"/></svg>',
+    phone: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h3l2 5-2.5 1.5a11 11 0 0 0 5 5L14 12l5 2v3a2 2 0 0 1-2 2A15 15 0 0 1 3 5a2 2 0 0 1 2-2z"/></svg>',
+    home: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+    repeat: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 12V10a4 4 0 0 1 4-4h14M7 22l-4-4 4-4"/><path d="M21 12v2a4 4 0 0 1-4 4H3"/></svg>',
+    note: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>',
+  };
+  const needsKey = (x) => x.keyAccess && x.keyAccess !== 'Asiakas kotona';
+
+  function toast(text, kind) {
+    const el = document.getElementById('toast');
+    el.textContent = text;
+    el.className = 'toast' + (kind === 'err' ? ' err' : '');
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, kind === 'err' ? 7000 : 4500);
+  }
+
+  function run(fn, okText) {
+    try {
+      const r = fn();
+      state = r.state;
+      if (okText) toast(typeof okText === 'function' ? okText(r) : okText);
+      return r;
+    } catch (e) {
+      if (e instanceof S.SchedulerError) { toast(e.message, 'err'); return null; }
+      throw e;
+    }
+  }
+
+  // ---------- Header & steps ----------
+  const SCENARIOS = [
+    { visitId: 'a2', short: 'Annan klo 10 (täyttyy)', text: 'Annan tiistain klo 10 käyntiä, johon löytyy hyvä täyttö' },
+    { visitId: 'p2', short: 'Pinjan ti klo 10.30 (mikään ei mahdu)', text: 'Pinjan tiistain klo 10.30 käyntiä, johon mikään työ ei mahdu' },
+    { visitId: 'h2', short: 'Hillan ti klo 11.45 (eläinallergia)', text: 'Hillan tiistain klo 11.45 käyntiä: Hillalla on eläinallergia' },
+  ];
+  const tried = (sc) => state.gaps.some((g) => g.visitId === sc.visitId);
+
+  function renderHead() {
+    const freed = state.gaps.reduce((a, g) => a + (g.end - g.start), 0);
+    const filled = state.visits.filter((v) => v.kind === 'filled' && v.status === 'scheduled')
+      .reduce((a, v) => a + (v.end - v.start), 0);
+    document.getElementById('metric').innerHTML = freed
+      ? `Viikolla vapautunut <b>${dur(freed)}</b> · täytetty <b>${filled ? dur(filled) : '0 h'}</b>`
+      : 'Ei peruutuksia tällä viikolla';
+    const done = [userCancelled, offered, replied];
+    const labels = ['Asiakas peruu tai siirtää: klikkaa Laura Virtasen käyntiä', 'Ehdota vapautuneeseen aikaan', 'Simuloi asiakkaan vastaus'];
+    const current = done.indexOf(false);
+    document.getElementById('steps').innerHTML = `
+      <ol aria-label="Kokeile näin">
+        ${labels.map((l, i) => `<li class="step ${done[i] ? 'done' : i === current ? 'current' : ''}">
+          <span class="n" aria-hidden="true">${done[i] ? '✓' : i + 1}</span>${esc(l)}</li>`).join('')}
+      </ol>
+      <div class="also">Kokeile myös:
+        ${SCENARIOS.slice(1).map((sc) => `<button class="btn-link ${tried(sc) ? 'tried' : ''}" data-action="select-visit" data-id="${sc.visitId}">${tried(sc) ? '✓ ' : ''}${esc(sc.short)}</button>`).join('')}
+      </div>`;
+  }
+
+  // ---------- Calendar ----------
+  function renderToolbar() {
+    const pills = view === 'day' ? `<div class="pills" role="tablist" aria-label="Päivä">${S.DAYS.map((d) => {
+      const n = openGaps(d).length;
+      const lbl = S.fmtDate(d).slice(0, 2);
+      return `<button class="${d === day ? 'on' : ''}" role="tab" aria-selected="${d === day}" data-action="day" data-day="${d}"
+        aria-label="${longDate(d)}${n ? `, ${n} vapaata aikaa` : ''}">${lbl[0].toUpperCase() + lbl[1]}${n ? '<span class="dot"></span>' : ''}</button>`;
+    }).join('')}</div>` : '';
+    document.getElementById('toolbar').innerHTML = `
+      <div class="seg" role="tablist" aria-label="Näkymä">
+        <button class="${view === 'day' ? 'on' : ''}" data-action="view" data-view="day" role="tab" aria-selected="${view === 'day'}">Päivä</button>
+        <button class="${view === 'week' ? 'on' : ''}" data-action="view" data-view="week" role="tab" aria-selected="${view === 'week'}">Viikko</button>
+      </div>
+      ${pills}
+      <div class="legend"><span class="lg-sched">Varattu</span><span class="lg-free">Vapautunut</span><span class="lg-offer">Ehdotettu</span><span class="lg-filled">Täytetty</span></div>`;
+  }
+
+  /** Kaikki yhden siivoojan yhden päivän kortit aikajärjestyksessä. */
+  function cardsFor(c, d) {
+    const out = [];
+    for (const v of state.visits) {
+      if (v.cleanerId !== c.id || v.date !== d || v.status !== 'scheduled') continue;
+      out.push({
+        start: v.start, end: v.end, cls: v.kind === 'filled' ? 'filled' : '', action: 'select-visit', id: v.id,
+        title: v.address, sub: v.customer, key: needsKey(v),
+        sel: sel && sel.type === 'visit' && sel.id === v.id,
+        hint: v.id === HINT_VISIT && !userCancelled && !sel,
+      });
+    }
+    for (const g of state.gaps) {
+      if (g.cleanerId !== c.id || g.date !== d) continue;
+      const isSel = sel && sel.type === 'gap' && sel.id === g.id;
+      if (g.status === 'open' && g.offer) {
+        const j = state.jobs.find((x) => x.id === g.offer.jobId);
+        out.push({ start: g.offer.start, end: g.offer.start + j.durationMin, cls: 'offer', action: 'select-gap', id: g.id,
+          title: j.address, sub: `Ehdotettu · ${j.customer}`, sel: isSel });
+      } else if (g.status === 'open') {
+        out.push({ start: g.start, end: g.end, cls: 'free', action: 'select-gap', id: g.id,
+          title: `Vapaa ${dur(g.end - g.start)}`, sub: `${g.customer} ${g.reason === 'moved' ? 'siirsi' : 'perui'}`, sel: isSel });
+      } else if (g.resolution === 'Muu käyttö') {
+        out.push({ start: g.start, end: g.end, cls: 'other', action: 'select-gap', id: g.id, title: 'Muu käyttö', sub: '', sel: isSel });
+      }
+    }
+    return out.sort((a, b) => a.start - b.start);
+  }
+
+  function cardHtml(k, style) {
+    return `<button class="bk ${k.cls} ${k.sel ? 'sel' : ''} ${k.hint ? 'hint' : ''}" ${style ? `style="${style}"` : ''}
+      data-action="${k.action}" data-id="${k.id}" aria-label="${esc(k.title)}, ${range(k.start, k.end)}${k.sub ? ', ' + esc(k.sub) : ''}">
+      <span class="bk-top"><b>${esc(k.title)}</b>${k.key ? ICON.key : ''}</span>
+      <span class="bk-sub"><span class="mono">${range(k.start, k.end)}</span>${k.sub ? ` · ${esc(k.sub)}` : ''}</span></button>`;
+  }
+
+  const who = (c) => `<div class="who"><b>${esc(c.fullName)}</b>
+    <span>${dName(c.zone)} · <span class="mono">${t(S.DAY_START)}–${t(S.DAY_END)}</span></span>
+    ${c.petsOk ? '' : '<em>Eläinallergia</em>'}</div>`;
+
+  function renderDay() {
+    const hours = [];
+    for (let m = S.DAY_START; m < S.DAY_END; m += 60) hours.push(m);
+    const vls = hours.slice(1).map((m) => `<span class="vl" style="left:${pct(m)}%"></span>`).join('');
+    let html = `<div class="day-grid"><div class="day-row head"><div class="colhead">Siivooja · ${longDay(day).toLowerCase()}</div>
+      <div class="hours">${hours.map((m) => `<span style="left:${pct(m)}%">${t(m)}</span>`).join('')}</div></div>`;
+    for (const c of state.cleaners) {
+      const cards = cardsFor(c, day).map((k) =>
+        cardHtml(k, `left:calc(${pct(k.start)}% + 3px);width:calc(${pct(k.end) - pct(k.start)}% - 6px)`)).join('');
+      html += `<div class="day-row">${who(c)}<div class="track">${vls}${cards}</div></div>`;
+    }
+    return html + '</div>';
+  }
+
+  function renderWeek() {
+    let html = `<div class="week-grid"><div class="week-row head"><div class="colhead">Siivooja · alue</div>
+      ${S.DAYS.map((d) => {
+        const n = openGaps(d).length;
+        return `<button class="dayhead" data-action="open-day" data-day="${d}" title="Avaa päivänäkymä">${longDate(d)}${n ? `<em>${n} vapaa</em>` : ''}</button>`;
+      }).join('')}</div>`;
+    for (const c of state.cleaners) {
+      html += `<div class="week-row">${who(c)}${S.DAYS.map((d) => {
+        const cards = cardsFor(c, d);
+        return `<div class="cell">${cards.length ? cards.map((k) => cardHtml(k)).join('') : '<span class="empty">Vapaa päivä</span>'}</div>`;
+      }).join('')}</div>`;
+    }
+    return html + '</div>';
+  }
+
+  // ---------- Details ----------
+  function head(title, subtitle) {
+    return `<div class="details-head"><h2>${esc(title)}</h2><p class="muted">${esc(subtitle)}</p></div>`;
+  }
+  function box({ title, status, stCls, when, actions, body }) {
+    return `<div class="box"><div class="box-top"><div>
+        <h3>${title}${status ? `<span class="status ${stCls}">· ${esc(status)}</span>` : ''}</h3>
+        ${when ? `<p class="when">${when}</p>` : ''}</div>
+        ${actions ? `<div class="actions">${actions}</div>` : ''}</div>${body || ''}</div>`;
+  }
+  const item = (icon, label, value, wide) =>
+    `<div class="${wide ? 'wide' : ''}">${ICON[icon]}<dt>${esc(label)}</dt><dd>${value}</dd></div>`;
+  const whenText = (d, a, b) => `${longDay(d)} ${S.fmtDate(d).slice(3)} · ${range(a, b)} (${b - a} min)`;
+
+  function renderPanel() {
+    const p = document.getElementById('panel');
+    if (!sel) { p.innerHTML = panelEmpty(); return; }
+    if (sel.type === 'visit') {
+      const v = state.visits.find((x) => x.id === sel.id);
+      if (!v || v.status !== 'scheduled') p.innerHTML = panelEmpty();
+      else p.innerHTML = move && move.visitId === v.id ? panelMove(v) : panelVisit(v);
+      return;
+    }
+    const g = state.gaps.find((x) => x.id === sel.id);
+    if (g.status === 'filled') p.innerHTML = panelFilled(g);
+    else if (g.status === 'resolved') p.innerHTML = panelResolved(g);
+    else if (g.offer) p.innerHTML = panelOffer(g);
+    else p.innerHTML = panelGap(g);
+  }
+
+  function panelEmpty() {
+    return head('Varauksen tiedot', 'Valitse käynti kalenterista. Kun asiakas peruu tai siirtää käynnin, siivoojan päivään jää aukko, ja kalenteri ehdottaa siihen jonossa odottavaa työtä.');
+  }
+
+  function visitInfo(v) {
+    const c = cleaner(v.cleanerId);
+    return `<dl class="info">
+      ${item('pin', 'Osoite ja alue', `${esc(v.address)} ${esc(v.apartment)}, ${esc(v.city)} (${dName(v.district)})`)}
+      ${item('user', 'Siivooja', `${esc(c.fullName)} (${dName(c.zone)})`)}
+      ${item('keyL', 'Palvelu ja avain', `${esc(v.service)} · ${esc(v.keyAccess)}`)}
+      ${item('phone', 'Siivoojan puhelin', `<span class="mono">${esc(c.phone)}</span>`)}
+      ${item('home', 'Asiakas', `${esc(v.customer)} · <span class="mono">${esc(v.customerPhone)}</span>`)}
+      ${item('repeat', 'Toistuvuus ja hinta', `${esc(v.frequency)} · ${v.priceEur} €`)}
+      ${v.notes || v.movedNote ? item('note', 'Lisätiedot', esc([v.notes, v.movedNote].filter(Boolean).join(' · ')), true) : ''}
+    </dl>`;
+  }
+
+  function panelVisit(v) {
+    return head('Varauksen tiedot', 'Käynnin kaikki tiedot sekä peruutus ja siirto.') + box({
+      title: `${esc(v.address)} (${esc(v.customer)})`,
+      status: v.kind === 'filled' ? 'Täytetty' : 'Varattu', stCls: v.kind === 'filled' ? 'st-filled' : 'st-sched',
+      when: whenText(v.date, v.start, v.end),
+      actions: `<button class="btn" data-action="move-start" data-id="${v.id}">Siirrä käynti</button>
+        <button class="btn danger" data-action="cancel" data-id="${v.id}">Peru käynti</button>`,
+      body: visitInfo(v) + '<p class="foot">Demossa asiakkaan peruutus tai siirto tehdään tästä. Oikeassa järjestelmässä se tulisi asiakkaalta tai asiakaspalvelusta.</p>',
+    });
+  }
+
+  function panelMove(v) {
+    const c = cleaner(v.cleanerId);
+    const slots = S.moveOptions(state, v.id, move.others);
+    const byDay = S.DAYS.map((d) => ({ d, list: slots.filter((o) => o.date === d) })).filter((x) => x.list.length);
+    const pk = move.pick;
+    const isPick = (o) => pk && pk.date === o.date && pk.cleanerId === o.cleanerId && pk.start === o.start;
+    const list = byDay.length
+      ? `<ul class="slot-days">${byDay.map(({ d, list }) => `<li><span class="slot-date">${longDate(d)}</span>
+          <div class="slots">${list.map((o) => `<button class="slot ${isPick(o) ? 'picked' : ''}" data-action="move-pick"
+            data-date="${o.date}" data-cleaner="${o.cleanerId}" data-start="${o.start}" aria-pressed="${isPick(o)}">
+            ${range(o.start, o.end)}${o.ownCleaner ? '' : `<em>${esc(cleaner(o.cleanerId).fullName)}</em>`}</button>`).join('')}</div></li>`).join('')}</ul>`
+      : `<p class="notice">${esc(c.name)}lla ei ole tällä viikolla vapaata ${dur(v.end - v.start)} aikaa.</p>`;
+    const toggle = move.others
+      ? `<button class="btn-link" data-action="move-others">Näytä vain ${esc(c.name)}n ajat</button>`
+      : `<button class="btn-link" data-action="move-others">Näytä myös muiden siivoojien ajat</button>`;
+    return head('Siirrä käynti', `Vapaat ajat tällä viikolla${move.others ? '' : ` · ${c.fullName}`}. Ajat on laskettu ajomatkoineen, ja vanha aika vapautuu täytettäväksi.`) + box({
+      title: `${esc(v.address)} (${esc(v.customer)})`, status: 'Siirretään', stCls: 'st-offer',
+      when: 'Nyt: ' + whenText(v.date, v.start, v.end),
+      actions: `<button class="btn" data-action="move-back">Takaisin</button>
+        <button class="btn primary" data-action="move-confirm" ${pk ? '' : 'disabled'}>${pk ? `Siirrä ${S.fmtDate(pk.date)} klo ${t(pk.start)}` : 'Valitse aika'}</button>`,
+      body: `${list}<div>${toggle}</div>${move.others ? '<p class="foot">Muun siivoojan aika vaihtaa siivoojan. Käytä sitä vain, jos oma siivooja ei käy.</p>' : ''}`,
+    });
+  }
+
+  function panelGap(g) {
+    const c = cleaner(g.cleanerId);
+    const r = S.suggestionsFor(state, g.id);
+    const top = r.candidates.slice(0, 3);
+    const rest = r.candidates.slice(3);
+    let body;
+    if (top.length) {
+      body = `<ol class="sugs">${top.map((s, i) => `
+        <li class="sug ${i === 0 ? 'best' : ''}">
+          <span class="lbl">${i === 0 ? 'Paras ehdotus' : `Vaihtoehto ${i + 1}`}</span>
+          <h4>${esc(s.job.address)} (${esc(s.job.customer)})</h4>
+          <p class="small muted">${esc(s.job.service)} · ${dName(s.job.district)} · ${s.job.priceEur} €</p>
+          <p class="mono small">${range(s.start, s.end)}</p>
+          <ul class="why">${s.reasons.map((x) => `<li class="${/vakioasiakas/.test(x) ? 'own' : ''}">${esc(x)}</li>`).join('')}</ul>
+          <button class="btn ${i === 0 ? 'primary' : ''}" data-action="offer" data-gap="${g.id}" data-job="${s.job.id}">Ehdota asiakkaalle</button>
+        </li>`).join('')}</ol>`;
+    } else {
+      body = `<p class="notice">Yksikään jonossa oleva työ ei mahdu tähän aikaan ajomatkoineen.</p>
+        <ul class="options">${r.fallbacks.map((f) => f.kind === 'pullForward' ? `
+          <li class="option"><b>Aikaista seuraava käynti</b>
+            <p class="small muted">${esc(f.customer)} klo ${t(f.from)} → ${t(f.to)}. ${esc(c.name)}n päivä päättyy ${dur(f.gain)} aiemmin. Asiakkaalle lähtee tekstiviesti.</p>
+            <button class="btn primary" data-action="pull" data-gap="${g.id}">Aikaista käynti</button></li>` : `
+          <li class="option"><b>Kirjaa muuhun käyttöön</b>
+            <p class="small muted">Laatukäynti, perehdytys tai lyhyempi päivä sopimuksen mukaan.</p>
+            <button class="btn" data-action="other" data-gap="${g.id}">Kirjaa</button></li>`).join('')}
+        </ul>`;
+    }
+    const others = rest.length + r.rejected.length;
+    const more = others ? `<details><summary>Muut jonon työt (${others})</summary><ul>
+        ${rest.map((s) => `<li><b>${esc(s.job.service)}, ${esc(s.job.customer)}</b>: sopii, pienempi etusija</li>`).join('')}
+        ${r.rejected.map((x) => `<li><b>${esc(x.job.service)}, ${esc(x.job.customer)}</b>: ${esc(x.reason)}</li>`).join('')}
+      </ul></details>` : '';
+    const declined = g.declined.length
+      ? `<p class="small muted">Kieltäytyi: ${g.declined.map((id) => esc(state.jobs.find((j) => j.id === id).customer)).join(', ')}</p>` : '';
+    return head('Vapautunut aika', top.length ? 'Ehdotukset jonossa odottavista töistä, paras ensin.' : 'Mikään jonon työ ei mahdu. Valitse, mitä ajalle tehdään.') + box({
+      title: `${esc(c.fullName)}: vapaata ${dur(g.end - g.start)}`, status: 'Vapautunut', stCls: 'st-free',
+      when: `${whenText(g.date, g.start, g.end)} · ${esc(g.customer)} ${verb(g)}`,
+      body: declined + body + more,
+    });
+  }
+
+  function panelOffer(g) {
+    const c = cleaner(g.cleanerId);
+    const j = state.jobs.find((x) => x.id === g.offer.jobId);
+    const end = g.offer.start + j.durationMin;
+    return head('Ehdotus lähetetty', 'Odotetaan asiakkaan vastausta tekstiviestillä.') + box({
+      title: `${esc(j.address)} (${esc(j.customer)})`, status: 'Odottaa vastausta', stCls: 'st-offer',
+      when: whenText(g.date, g.offer.start, end),
+      body: `<dl class="info">
+          ${item('pin', 'Osoite ja alue', `${esc(j.address)} ${esc(j.apartment)}, ${esc(j.city)} (${dName(j.district)})`)}
+          ${item('user', 'Siivooja', `${esc(c.fullName)} (${dName(c.zone)})`)}
+          ${item('keyL', 'Palvelu ja avain', `${esc(j.service)} · ${esc(j.keyAccess)}`)}
+          ${item('home', 'Asiakas', `${esc(j.customer)} · <span class="mono">${esc(j.customerPhone)}</span>`)}
+        </dl>
+        <div><p class="sms-to">Tekstiviesti asiakkaalle ${esc(j.customer)}</p>
+          <p class="sms">Hei! Voisimme tehdä tilaamanne palvelun (${esc(j.service.toLowerCase())}) jo ${S.fmtDate(g.date)} klo ${range(g.offer.start, end)}. Sopiiko aika? Vastaa K tai E.</p></div>
+        <div class="demo-box"><p class="small muted">Demossa asiakkaan vastaus annetaan tästä.</p>
+          <div class="actions">
+            <button class="btn primary" data-action="reply" data-gap="${g.id}" data-yes="1">Asiakas vastaa: Kyllä</button>
+            <button class="btn" data-action="reply" data-gap="${g.id}" data-yes="0">Ei</button>
+          </div></div>`,
+    });
+  }
+
+  function panelFilled(g) {
+    const c = cleaner(g.cleanerId);
+    const v = state.visits.find((x) => x.id === g.filledVisitId);
+    const left = (g.end - g.start) - (v.end - v.start);
+    return head('Täytetty', 'Vapautunut aika on täytetty, ja vahvistukset on lähetetty.') + box({
+      title: `${esc(v.address)} (${esc(v.customer)})`, status: 'Täytetty', stCls: 'st-filled',
+      when: whenText(v.date, v.start, v.end),
+      body: `<div class="success"><b>Vahvistus lähti asiakkaalle ja ${esc(c.name)}lle.</b>
+          <span class="small">${left > 0 ? `Vapautunutta aikaa jäi täyttämättä ${dur(left)}.` : 'Koko vapautunut aika täytettiin.'} Myyntiä ${v.priceEur} €.</span></div>
+        ${visitInfo(v)}${nextHint()}`,
+    });
+  }
+
+  function panelResolved(g) {
+    const c = cleaner(g.cleanerId);
+    return head('Käsitelty', 'Vapautunut aika on käsitelty.') + box({
+      title: esc(g.resolution), status: 'Käsitelty', stCls: 'st-other',
+      when: `${whenText(g.date, g.start, g.end)} · ${esc(c.fullName)} · ${esc(g.customer)} ${verb(g)}`,
+      body: nextHint(),
+    });
+  }
+
+  function nextHint() {
+    const next = SCENARIOS.find((sc) => !tried(sc));
+    if (next) return `<p class="foot">Kokeile seuraavaksi ${esc(next.text)}. <button class="btn-link small" data-action="select-visit" data-id="${next.visitId}">Avaa käynti</button></p>`;
+    const open = state.gaps.find((g) => g.status === 'open' && !(sel && sel.id === g.id));
+    if (open) return `<p class="foot">${longDate(open.date)} on vielä täyttämätön aika. <button class="btn-link small" data-action="select-gap" data-id="${open.id}">Avaa</button></p>`;
+    return '<p class="foot">Kaikki esimerkit on kokeiltu. Voit perua tai siirtää minkä tahansa muun käynnin tai aloittaa alusta.</p>';
+  }
+
+  function render() {
+    renderHead();
+    renderToolbar();
+    document.getElementById('calendar').innerHTML = view === 'day' ? renderDay() : renderWeek();
+    renderPanel();
+  }
+
+  // ---------- Actions ----------
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-action]');
+    if (!b) return;
+    const a = b.dataset.action;
+    if (!a.startsWith('move-')) move = null;
+    if (a === 'reset') { reset(); toast('Demo palautettu alkutilaan.'); }
+    else if (a === 'view') view = b.dataset.view;
+    else if (a === 'open-day') { view = 'day'; day = b.dataset.day; }
+    else if (a === 'select-visit') {
+      const v = state.visits.find((x) => x.id === b.dataset.id);
+      if (v) day = v.date;
+      if (v && v.status === 'cancelled') sel = { type: 'gap', id: state.gaps.find((x) => x.visitId === v.id).id };
+      else sel = { type: 'visit', id: b.dataset.id };
+    }
+    else if (a === 'select-gap') {
+      sel = { type: 'gap', id: b.dataset.id };
+      day = state.gaps.find((g) => g.id === b.dataset.id).date;
+    }
+    else if (a === 'day') {
+      day = b.dataset.day;
+      const open = openGaps(day);
+      sel = open.length === 1 ? { type: 'gap', id: open[0].id } : null;
+    }
+    else if (a === 'move-start') move = { visitId: b.dataset.id, others: false, pick: null };
+    else if (a === 'move-others') { move.others = !move.others; move.pick = null; }
+    else if (a === 'move-pick') move.pick = { date: b.dataset.date, cleanerId: b.dataset.cleaner, start: Number(b.dataset.start) };
+    else if (a === 'move-back') move = null;
+    else if (a === 'move-confirm') {
+      const r = run(() => S.moveVisit(state, move.visitId, move.pick),
+        (r) => `Käynti siirretty: ${S.fmtDate(r.visit.date)} klo ${t(r.visit.start)}. Asiakkaalle lähti vahvistus, ja vanha aika on nyt vapaa.`);
+      if (!r) move.pick = null;
+      else { move = null; sel = { type: 'gap', id: r.gapId }; day = r.state.gaps.find((g) => g.id === r.gapId).date; userCancelled = true; }
+    }
+    else if (a === 'cancel') {
+      const r = run(() => S.cancelVisit(state, b.dataset.id), 'Käynti peruttu. Vapautunut aika on valmis täytettäväksi.');
+      if (r) { sel = { type: 'gap', id: r.gapId }; userCancelled = true; }
+    }
+    else if (a === 'offer') {
+      if (run(() => S.sendOffer(state, b.dataset.gap, b.dataset.job), 'Ehdotus lähetetty tekstiviestinä.')) offered = true;
+    }
+    else if (a === 'reply') {
+      const yes = b.dataset.yes === '1';
+      const r = run(() => S.replyOffer(state, b.dataset.gap, yes),
+        (r) => yes ? `${r.job.customer} hyväksyi. Käynti lisätty kalenteriin.` : `${r.job.customer} kieltäytyi. Seuraava ehdotus nostettiin kärkeen.`);
+      if (r) replied = true;
+    }
+    else if (a === 'pull') run(() => S.pullForward(state, b.dataset.gap), (r) => `${r.fallback.customer} aikaistettu klo ${t(r.fallback.to)}. Asiakkaalle lähti tekstiviesti.`);
+    else if (a === 'other') run(() => S.markOtherUse(state, b.dataset.gap), 'Aika kirjattu muuhun käyttöön.');
+    render();
+    // Valinnan jälkeen tiedot näkyviin, jos ne jäävät näytön alapuolelle.
+    if (['select-visit', 'select-gap', 'cancel', 'move-confirm', 'move-start'].includes(a)) {
+      const p = document.getElementById('panel');
+      if (p.scrollIntoView && p.getBoundingClientRect().top > window.innerHeight - 120) p.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+
+  reset();
+  render();
+})();
+</script>
+</body>
+</html>
