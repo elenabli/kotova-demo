@@ -2,6 +2,8 @@
 
 Peruutukset ja siirrot hoituvat fiksusti.
 
+**Demo:** https://elenabli.github.io/kotova-demo/
+
 Minidemo työnjohdolle: kun asiakas peruu kotisiivouksen, siivoojan päivään jää aukko. Kalenteri ehdottaa siihen jonossa odottavaa työtä, joka mahtuu aikaan ajomatkoineen, ja vie ehdotuksen asiakkaalle hyväksyttäväksi.
 
 Kaikki tiedot ovat kuvitteellisia. Demo ei ole yhteydessä mihinkään järjestelmään, eikä viestejä lähetetä.
