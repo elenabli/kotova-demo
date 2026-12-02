@@ -26,7 +26,7 @@ test('paras ehdotus huomioi ajomatkat ja asiakkaan aikatoiveen', () => {
   const best = S.suggestionsFor(state, gapId).candidates[0];
   assert.equal(best.job.customer, 'Korhonen');
   // Edellinen käynti päättyy 9.30 Kalliossa, ajo Töölöön 15 min.
-  assert.equal(S.fmtTime(best.start), '9.45');
+  assert.equal(S.fmtTime(best.start), '09.45');
   assert.ok(best.start < 12 * 60, 'aamupäivätoive');
 });
 
@@ -99,7 +99,7 @@ test('työtä ei ehdoteta määräajan jälkeiselle päivälle', () => {
 test('eri päivien käynnit eivät vaikuta toisiinsa', () => {
   const { state, gapId } = cancel('a2'); // tiistai
   const res = S.suggestionsFor(state, gapId);
-  assert.equal(S.fmtTime(res.interval.start), '9.30');
+  assert.equal(S.fmtTime(res.interval.start), '09.30');
   assert.equal(S.fmtTime(res.interval.end), '13.45');
 });
 
@@ -152,4 +152,53 @@ test('siirto varattuun aikaan estetään', () => {
 test('ajoaika on symmetrinen ja vähintään 5 min', () => {
   assert.equal(S.driveMinutes('kallio', 'toolo'), S.driveMinutes('toolo', 'kallio'));
   assert.equal(S.driveMinutes('kamppi', 'kamppi'), 5);
+});
+
+// ---- Katselmoinnissa löytyneet tapaukset ----
+
+test('kaksi peruutusta samana päivänä: täyttö ei mene toisen aukon päälle', () => {
+  let s = S.createState();
+  const first = S.cancelVisit(s, 'a1'); // Anna 08.00–09.30
+  s = first.state;
+  const second = S.cancelVisit(s, 'a2'); // Anna 10.00–13.00
+  s = second.state;
+  for (const gapId of [first.gapId, second.gapId]) {
+    const other = s.gaps.find((g) => g.id !== gapId && g.cleanerId === 'anna' && g.date === '2026-12-08');
+    for (const c of S.suggestionsFor(s, gapId).candidates) {
+      assert.ok(c.end <= other.start || c.start >= other.end, `${c.job.customer} menee toisen aukon päälle`);
+    }
+  }
+});
+
+test('siirto ei mene avoimen aukon päälle', () => {
+  const { state } = cancel('a2'); // Anna ti 10.00–13.00 vapaana
+  for (const o of S.moveOptions(state, 'a3', true)) {
+    if (o.cleanerId === 'anna' && o.date === '2026-12-08') {
+      assert.ok(o.end <= 600 || o.start >= 780, 'siirto osuu avoimeen aukkoon');
+    }
+  }
+});
+
+test('aikaistus ja muu käyttö eivät ylikirjoita jo käsiteltyä aikaa', () => {
+  let { state, gapId } = cancel('p2');
+  state = S.markOtherUse(state, gapId).state;
+  assert.throws(() => S.pullForward(state, gapId), /jo käsitelty/);
+  assert.throws(() => S.markOtherUse(state, gapId), /jo käsitelty/);
+  assert.equal(state.gaps.find((g) => g.id === gapId).resolution, 'Muu käyttö');
+});
+
+test('lemmikkikodin täytössä asiakkaan muut lisätiedot säilyvät', () => {
+  let { state, gapId } = cancel('a2');
+  const dog = state.jobs.find((j) => j.id === 'j2');
+  dog.notes = 'Ovikoodi tekstiviestissä';
+  state = S.sendOffer(state, gapId, 'j2').state;
+  state = S.replyOffer(state, gapId, true).state;
+  const v = state.visits.find((x) => x.kind === 'filled');
+  assert.equal(v.notes, 'Kotona koira · Ovikoodi tekstiviestissä');
+});
+
+test('osoitteet eivät riipu aiemmista createState-kutsuista', () => {
+  const a = S.createState().visits.map((v) => v.address);
+  const b = S.createState().visits.map((v) => v.address);
+  assert.deepEqual(a, b);
 });

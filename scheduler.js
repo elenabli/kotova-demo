@@ -14,7 +14,8 @@
   const DAY_END = 17 * 60;
   const NOON = 12 * 60;
   // Kilometrikorvaukset maksetaan ajosta, joten pitkä siirtymä syö täytön hyödyn.
-  const MAX_EXTRA_DRIVE = 60;
+  // Raja koskee ajoa työhön ja siitä seuraavaan kohteeseen yhteensä.
+  const MAX_DRIVE_ROUND_TRIP = 60;
 
   // Karkeat koordinaatit kilometreinä Helsingin keskustasta.
   const DISTRICTS = {
@@ -45,21 +46,26 @@
     leppavaara: ['Leppävaarankatu', 'Hevosenkenkä', 'Säterinkatu'],
     tikkurila: ['Asematie', 'Tikkurilantie', 'Lummetie'],
   };
-  // Sama asiakas saa aina saman osoitteen, eri asiakkaat eri osoitteet.
-  const addressBook = new Map();
-  const usedAddresses = new Set();
-  function addressFor(customer, district) {
-    const key = customer + '|' + district;
-    if (addressBook.has(key)) return addressBook.get(key);
-    let h = 0;
-    for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-    const street = STREETS[district][h % STREETS[district].length];
-    let n = (h >>> 4) % 38 + 2;
-    while (usedAddresses.has(`${street} ${n}`)) n += 1;
-    const address = `${street} ${n}`;
-    addressBook.set(key, address);
-    usedAddresses.add(address);
-    return address;
+  /**
+   * Osoitekirja: sama asiakas saa aina saman osoitteen, eri asiakkaat eri osoitteet.
+   * Jokainen createState() luo oman kirjansa, joten moduulissa ei ole muuttuvaa tilaa.
+   */
+  function makeAddressBook() {
+    const byCustomer = new Map();
+    const used = new Set();
+    return function addressFor(customer, district) {
+      const key = customer + '|' + district;
+      if (byCustomer.has(key)) return byCustomer.get(key);
+      let h = 0;
+      for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      const street = STREETS[district][h % STREETS[district].length];
+      let n = (h >>> 4) % 38 + 2;
+      while (used.has(`${street} ${n}`)) n += 1;
+      const address = `${street} ${n}`;
+      byCustomer.set(key, address);
+      used.add(address);
+      return address;
+    };
   }
 
   /** Arvioitu ajoaika minuutteina, pyöristetty 5 minuuttiin. */
@@ -125,6 +131,7 @@
   }
 
   function createState() {
+    const addressFor = makeAddressBook();
     const v = (id, cleanerId, start, end, customer, district, service, date = DAY) => ({
       id, date, cleanerId, start: toMin(start), end: toMin(end), customer, district, service,
       address: addressFor(customer, district), status: 'scheduled', kind: 'regular',
@@ -138,13 +145,13 @@
         });
       }
     }
-    let s = buildState(v, others);
+    let s = buildState(v, others, addressFor);
     // Torstaille on jo tullut yksi peruutus, joka odottaa täyttöä.
     s = cancelVisit(s, '10s2').state;
     return s;
   }
 
-  function buildState(v, others) {
+  function buildState(v, others, addressFor) {
     return {
       seq: 1,
       cleaners: [
@@ -170,21 +177,21 @@
       ],
       // Joustavat työt, jotka odottavat sopivaa aikaa.
       jobs: [
-        job('j1', 'Korhonen', 'toolo', 'Ikkunanpesu', 150, 189, 'am', '2026-12-11'),
-        job('j2', 'Lindqvist', 'kamppi', 'Joulusiivous', 180, 165, null, '2026-12-18', 'koira'),
-        job('j3', 'Laine', 'kallio', 'Lisäsiivous: keittiö ja uuni', 120, 110, null, '2026-12-15', null, 'anna'),
-        job('j4', 'Rautio', 'lauttasaari', 'Muuttosiivous', 240, 290, null, '2026-12-09'),
-        job('j5', 'Salminen', 'tapiola', 'Ikkunanpesu', 120, 150, 'pm', '2026-12-12'),
-        job('j6', 'Kinnunen', 'pasila', 'Kertasiivous', 90, 85, 'am', '2026-12-10', 'kissa'),
-        job('j7', 'Vainio', 'herttoniemi', 'Ikkunanpesu', 150, 175, 'am', '2026-12-14'),
+        job(addressFor, 'j1', 'Korhonen', 'toolo', 'Ikkunanpesu', 150, 189, 'am', '2026-12-11'),
+        job(addressFor, 'j2', 'Lindqvist', 'kamppi', 'Joulusiivous', 180, 165, null, '2026-12-18', 'koira'),
+        job(addressFor, 'j3', 'Laine', 'kallio', 'Lisäsiivous: keittiö ja uuni', 120, 110, null, '2026-12-15', null, 'anna'),
+        job(addressFor, 'j4', 'Rautio', 'lauttasaari', 'Muuttosiivous', 240, 290, null, '2026-12-09'),
+        job(addressFor, 'j5', 'Salminen', 'tapiola', 'Ikkunanpesu', 120, 150, 'pm', '2026-12-12'),
+        job(addressFor, 'j6', 'Kinnunen', 'pasila', 'Kertasiivous', 90, 85, 'am', '2026-12-10', 'kissa'),
+        job(addressFor, 'j7', 'Vainio', 'herttoniemi', 'Ikkunanpesu', 150, 175, 'am', '2026-12-14'),
       ],
       gaps: [],
     };
   }
 
-  function job(id, customer, district, service, durationMin, priceEur, pref, deadline, pet, regularCleanerId) {
+  function job(addressFor, id, customer, district, service, durationMin, priceEur, pref, deadline, pet, regularCleanerId) {
     return {
-      id, customer, district, address: addressFor(customer, district), service, durationMin, priceEur,
+      id, customer, district, address: addressFor(customer, district), service, durationMin,
       ...bookingDetails(customer, district, durationMin), priceEur, frequency: 'Kertatilaus', keyAccess: 'Asiakas kotona',
       pref: pref || null, deadline, pet: pet || null, regularCleanerId: regularCleanerId || null,
       status: 'open',
@@ -205,18 +212,30 @@
     return g;
   };
 
-  /** Siivoojan varatut jaksot: käynnit ja odottavat tarjoukset. */
+  /**
+   * Siivoojan varatut jaksot: käynnit, odottavat tarjoukset ja muut avoimet aukot.
+   * Avoin aukko varaa oman aikansa, jotta kahden peruutuksen täytöt tai siirto eivät mene
+   * päällekkäin. Aukossa ei ole sijaintia (district: null), joten sen rajalla ei lasketa ajoa.
+   */
   function busyItems(s, cleanerId, date, exceptGapId, exceptVisitId) {
     const items = s.visits
       .filter((v) => v.cleanerId === cleanerId && v.date === date && v.status === 'scheduled' && v.id !== exceptVisitId)
       .map((v) => ({ start: v.start, end: v.end, district: v.district, visit: v }));
     for (const g of s.gaps) {
-      if (g.cleanerId !== cleanerId || g.date !== date || g.id === exceptGapId || !g.offer) continue;
-      const j = s.jobs.find((x) => x.id === g.offer.jobId);
-      items.push({ start: g.offer.start, end: g.offer.start + j.durationMin, district: j.district });
+      if (g.cleanerId !== cleanerId || g.date !== date || g.id === exceptGapId || g.status !== 'open') continue;
+      if (g.offer) {
+        const j = s.jobs.find((x) => x.id === g.offer.jobId);
+        items.push({ start: g.offer.start, end: g.offer.start + j.durationMin, district: j.district });
+      } else {
+        items.push({ start: g.start, end: g.end, district: null });
+      }
     }
     return items.sort((a, b) => a.start - b.start);
   }
+
+  /** Ajo naapurijaksosta; aukon tai päivän reunalla ajoa ei ole. */
+  const driveFrom = (item, district) => (item && item.district ? driveMinutes(item.district, district) : 0);
+  const driveTo = (district, item) => (item && item.district ? driveMinutes(district, item.district) : 0);
 
   /** Siivoojan päivän vapaat jaksot naapurikäynteineen. */
   function freeIntervals(s, cleanerId, date, exceptGapId, exceptVisitId) {
@@ -255,8 +274,8 @@
     for (const date of DAYS) {
       for (const cleanerId of cleanerIds) {
         for (const iv of freeIntervals(s, cleanerId, date, null, v.id)) {
-          const driveIn = iv.prev ? driveMinutes(iv.prev.district, v.district) : 0;
-          const driveOut = iv.next ? driveMinutes(v.district, iv.next.district) : 0;
+          const driveIn = driveFrom(iv.prev, v.district);
+          const driveOut = driveTo(v.district, iv.next);
           const earliest = roundUp15(iv.start + driveIn);
           const latest = Math.floor((iv.end - driveOut - dur) / 15) * 15;
           if (latest < earliest) continue;
@@ -275,8 +294,8 @@
   /** Mihin aikaan työ mahtuisi tähän väliin, tai miksi ei mahdu. */
   function placeJob(s, gap, interval, j) {
     const cleaner = s.cleaners.find((c) => c.id === gap.cleanerId);
-    const driveIn = interval.prev ? driveMinutes(interval.prev.district, j.district) : 0;
-    const driveOut = interval.next ? driveMinutes(j.district, interval.next.district) : 0;
+    const driveIn = driveFrom(interval.prev, j.district);
+    const driveOut = driveTo(j.district, interval.next);
     let start = roundUp15(interval.start + driveIn);
     const latestEnd = interval.end - driveOut;
     if (j.deadline < gap.date) {
@@ -296,7 +315,7 @@
       }
       return { ok: false, reason: `Tarvitsee ${fmtDur(j.durationMin)}, aikaa ajomatkojen jälkeen ${fmtDur(avail)}` };
     }
-    if (driveIn + driveOut > MAX_EXTRA_DRIVE) {
+    if (driveIn + driveOut > MAX_DRIVE_ROUND_TRIP) {
       return { ok: false, reason: `Liikaa ajoa (${driveIn + driveOut} min edestakaisin)` };
     }
     return { ok: true, start, end: start + j.durationMin, driveIn, driveOut };
@@ -344,10 +363,10 @@
             ? 'Täyttää koko vapautuneen ajan'
             : `Täyttää ${fmtDur(j.durationMin)} vapautuneesta ${fmtDur(freed)}:sta`,
         ];
-        if (interval.prev || interval.next) {
+        if (p.driveIn || p.driveOut) {
           const parts = [];
-          if (interval.prev) parts.push(`${p.driveIn} min tänne`);
-          if (interval.next) parts.push(`${p.driveOut} min seuraavaan`);
+          if (p.driveIn) parts.push(`${p.driveIn} min tänne`);
+          if (p.driveOut) parts.push(`${p.driveOut} min seuraavaan`);
           reasons.push('Ajo ' + parts.join(', '));
         }
         if (own) reasons.push(`${cleaner.name}n vakioasiakas`);
@@ -365,7 +384,7 @@
       const nextVisit = interval && interval.next && interval.next.visit;
       if (nextVisit) {
         const newStart = interval.prev
-          ? roundUp15(interval.prev.end + driveMinutes(interval.prev.district, nextVisit.district))
+          ? roundUp15(interval.prev.end + driveFrom(interval.prev, nextVisit.district))
           : Math.max(DAY_START, gap.start);
         if (newStart <= nextVisit.start - 30) {
           fallbacks.push({ kind: 'pullForward', visitId: nextVisit.id, customer: nextVisit.customer, from: nextVisit.start, to: newStart, gain: nextVisit.start - newStart });
@@ -430,7 +449,7 @@
   function replyOffer(state, gapId, accepted) {
     const s = clone(state);
     const gap = findGap(s, gapId);
-    if (!gap.offer) throw new SchedulerError('Tähän aikaan ei ole avointa tarjousta.');
+    if (gap.status !== 'open' || !gap.offer) throw new SchedulerError('Tähän aikaan ei ole avointa tarjousta.');
     const j = s.jobs.find((x) => x.id === gap.offer.jobId);
     if (accepted) {
       const id = 'f' + s.seq++;
@@ -438,7 +457,7 @@
         id, date: gap.date, cleanerId: gap.cleanerId, start: gap.offer.start, end: gap.offer.start + j.durationMin,
         customer: j.customer, district: j.district, address: j.address, service: j.service,
         apartment: j.apartment, city: j.city, keyAccess: j.keyAccess, frequency: j.frequency,
-        notes: j.pet ? `Kotona ${j.pet}` : j.notes, customerPhone: j.customerPhone,
+        notes: [j.pet ? `Kotona ${j.pet}` : '', j.notes].filter(Boolean).join(' · '), customerPhone: j.customerPhone,
         status: 'scheduled', kind: 'filled', priceEur: j.priceEur,
       });
       j.status = 'booked';
@@ -454,6 +473,7 @@
   function pullForward(state, gapId) {
     const s = clone(state);
     const gap = findGap(s, gapId);
+    if (gap.status !== 'open') throw new SchedulerError('Tämä aika on jo käsitelty.');
     if (gap.offer) throw new SchedulerError('Tähän aikaan on avoin tarjous. Kirjaa asiakkaan vastaus ensin.');
     const f = suggestionsFor(s, gapId).fallbacks.find((x) => x.kind === 'pullForward');
     if (!f) throw new SchedulerError('Seuraavaa käyntiä ei voi aikaistaa.');
@@ -470,6 +490,7 @@
   function markOtherUse(state, gapId) {
     const s = clone(state);
     const gap = findGap(s, gapId);
+    if (gap.status !== 'open') throw new SchedulerError('Tämä aika on jo käsitelty.');
     if (gap.offer) throw new SchedulerError('Tähän aikaan on avoin tarjous. Kirjaa asiakkaan vastaus ensin.');
     gap.status = 'resolved';
     gap.resolution = 'Muu käyttö';
@@ -479,7 +500,7 @@
   // ---- Muotoilu ----
 
   function fmtTime(m) {
-    return `${Math.floor(m / 60)}.${String(m % 60).padStart(2, '0')}`;
+    return `${String(Math.floor(m / 60)).padStart(2, '0')}.${String(m % 60).padStart(2, '0')}`;
   }
   function fmtDur(m) {
     const h = Math.floor(m / 60);

@@ -3,9 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- ARTIFACT-START -->
 <title>Siivoojien vuorokalenteri</title>
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -52,7 +50,9 @@ body {
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: 20px 40px;
 }
-.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 18px; }
+/* minmax(0, 1fr): sarake saa kapeta kalenterin min-widthin alle, jolloin vain .cal-scroll vierii sivusuunnassa. */
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.wrap > * { min-width: 0; }
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 h1, h2, h3 { margin: 0; text-wrap: balance; line-height: 1.2; }
@@ -214,7 +214,6 @@ details ul b { color: var(--ink); font-weight: 600; }
 .toast.err { background: var(--red); color: #fff; }
 footer { font-size: 12px; color: var(--muted); text-align: center; }
 </style>
-<!-- ARTIFACT-HEAD-END -->
 </head>
 <body>
 <div class="wrap">
@@ -247,17 +246,17 @@ footer { font-size: 12px; color: var(--muted); text-align: center; }
   const HINT_VISIT = 'a2';
   const DAY_NAMES = { ma: 'Maanantai', ti: 'Tiistai', ke: 'Keskiviikko', to: 'Torstai', pe: 'Perjantai' };
 
-  let state, sel, day, view, move, offered, replied, userCancelled, toastTimer;
+  let state, sel, day, view, move, offered, replied, toastTimer;
   function reset() {
     state = S.createState();
     sel = null; move = null; day = S.DAY; view = 'day';
-    offered = false; replied = false; userCancelled = false;
+    offered = false; replied = false;
   }
 
   const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const dName = (id) => DISTRICTS[id].name;
   const cleaner = (id) => state.cleaners.find((c) => c.id === id);
-  const t = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}.${String(m % 60).padStart(2, '0')}`;
+  const t = S.fmtTime;
   const range = (a, b) => `${t(a)}–${t(b)}`;
   const pct = (m) => ((m - S.DAY_START) / (S.DAY_END - S.DAY_START)) * 100;
   const longDay = (d) => DAY_NAMES[S.fmtDate(d).slice(0, 2)];
@@ -305,6 +304,7 @@ footer { font-size: 12px; color: var(--muted); text-align: center; }
     { visitId: 'h2', short: 'Hillan ti klo 11.45 (eläinallergia)', text: 'Hillan tiistain klo 11.45 käyntiä: Hillalla on eläinallergia' },
   ];
   const tried = (sc) => state.gaps.some((g) => g.visitId === sc.visitId);
+  const isGuideGap = (gapId) => state.gaps.some((g) => g.id === gapId && g.visitId === HINT_VISIT);
 
   function renderHead() {
     const freed = state.gaps.reduce((a, g) => a + (g.end - g.start), 0);
@@ -313,7 +313,8 @@ footer { font-size: 12px; color: var(--muted); text-align: center; }
     document.getElementById('metric').innerHTML = freed
       ? `Viikolla vapautunut <b>${dur(freed)}</b> · täytetty <b>${filled ? dur(filled) : '0 h'}</b>`
       : 'Ei peruutuksia tällä viikolla';
-    const done = [userCancelled, offered, replied];
+    // Ohjeen vaiheet seuraavat vain Laura Virtasen käyntiä, jotta muut kokeilut eivät kuittaa niitä.
+    const done = [tried(SCENARIOS[0]), offered, replied];
     const labels = ['Asiakas peruu tai siirtää: klikkaa Laura Virtasen käyntiä', 'Ehdota vapautuneeseen aikaan', 'Simuloi asiakkaan vastaus'];
     const current = done.indexOf(false);
     document.getElementById('steps').innerHTML = `
@@ -352,7 +353,7 @@ footer { font-size: 12px; color: var(--muted); text-align: center; }
         start: v.start, end: v.end, cls: v.kind === 'filled' ? 'filled' : '', action: 'select-visit', id: v.id,
         title: v.address, sub: v.customer, key: needsKey(v),
         sel: sel && sel.type === 'visit' && sel.id === v.id,
-        hint: v.id === HINT_VISIT && !userCancelled && !sel,
+        hint: v.id === HINT_VISIT && !tried(SCENARIOS[0]) && !sel,
       });
     }
     for (const g of state.gaps) {
@@ -436,7 +437,8 @@ footer { font-size: 12px; color: var(--muted); text-align: center; }
       return;
     }
     const g = state.gaps.find((x) => x.id === sel.id);
-    if (g.status === 'filled') p.innerHTML = panelFilled(g);
+    if (!g) p.innerHTML = panelEmpty();
+    else if (g.status === 'filled') p.innerHTML = panelFilled(g);
     else if (g.status === 'resolved') p.innerHTML = panelResolved(g);
     else if (g.offer) p.innerHTML = panelOffer(g);
     else p.innerHTML = panelGap(g);
@@ -627,20 +629,20 @@ footer { font-size: 12px; color: var(--muted); text-align: center; }
       const r = run(() => S.moveVisit(state, move.visitId, move.pick),
         (r) => `Käynti siirretty: ${S.fmtDate(r.visit.date)} klo ${t(r.visit.start)}. Asiakkaalle lähti vahvistus, ja vanha aika on nyt vapaa.`);
       if (!r) move.pick = null;
-      else { move = null; sel = { type: 'gap', id: r.gapId }; day = r.state.gaps.find((g) => g.id === r.gapId).date; userCancelled = true; }
+      else { move = null; sel = { type: 'gap', id: r.gapId }; day = r.state.gaps.find((g) => g.id === r.gapId).date; }
     }
     else if (a === 'cancel') {
       const r = run(() => S.cancelVisit(state, b.dataset.id), 'Käynti peruttu. Vapautunut aika on valmis täytettäväksi.');
-      if (r) { sel = { type: 'gap', id: r.gapId }; userCancelled = true; }
+      if (r) sel = { type: 'gap', id: r.gapId };
     }
     else if (a === 'offer') {
-      if (run(() => S.sendOffer(state, b.dataset.gap, b.dataset.job), 'Ehdotus lähetetty tekstiviestinä.')) offered = true;
+      if (run(() => S.sendOffer(state, b.dataset.gap, b.dataset.job), 'Ehdotus lähetetty tekstiviestinä.') && isGuideGap(b.dataset.gap)) offered = true;
     }
     else if (a === 'reply') {
       const yes = b.dataset.yes === '1';
       const r = run(() => S.replyOffer(state, b.dataset.gap, yes),
         (r) => yes ? `${r.job.customer} hyväksyi. Käynti lisätty kalenteriin.` : `${r.job.customer} kieltäytyi. Seuraava ehdotus nostettiin kärkeen.`);
-      if (r) replied = true;
+      if (r && isGuideGap(b.dataset.gap)) replied = true;
     }
     else if (a === 'pull') run(() => S.pullForward(state, b.dataset.gap), (r) => `${r.fallback.customer} aikaistettu klo ${t(r.fallback.to)}. Asiakkaalle lähti tekstiviesti.`);
     else if (a === 'other') run(() => S.markOtherUse(state, b.dataset.gap), 'Aika kirjattu muuhun käyttöön.');
